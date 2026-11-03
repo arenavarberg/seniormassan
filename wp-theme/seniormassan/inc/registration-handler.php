@@ -46,6 +46,7 @@ function sm_handle_registration() {
 	$variants_input = isset( $post['sm_addon_variants'] ) && is_array( $post['sm_addon_variants'] ) ? $post['sm_addon_variants'] : array();
 	$addons         = array();
 	$variants       = array();
+	$addon_booked   = sm_addon_booked_counts( $self_id );
 	foreach ( sm_addons() as $a ) {
 		$variant = '';
 		if ( ! empty( $a['variants'] ) && isset( $variants_input[ $a['id'] ] ) ) {
@@ -60,6 +61,14 @@ function sm_handle_registration() {
 			$qty = $variant ? sm_booths_total_sqm( $booths ) : 0;
 		} else {
 			$qty = isset( $addon_input[ $a['id'] ] ) ? max( 0, (int) $addon_input[ $a['id'] ] ) : 0;
+			$stock = sm_get_addon_stock( $a['id'] );
+			if ( $stock !== null ) {
+				$avail = max( 0, $stock - (int) ( $addon_booked[ $a['id'] ] ?? 0 ) );
+				if ( $qty > $avail ) {
+					$errors[] = sprintf( 'Tillbehör "%s": endast %d kvar i lager.', $a['name'], $avail );
+					$qty = $avail;
+				}
+			}
 		}
 
 		if ( $qty > 0 ) {

@@ -363,6 +363,87 @@ function sm_addon( $id ) {
 	return null;
 }
 
+/* =====================================================================
+ * Lager (varulager) per tillbehör
+ *
+ * Tom/null = obegränsat (ingen lagergräns). Siffror satta inför mässan.
+ * Admin kan ändra dem under Anmälningar → Lager (option 'sm_addon_stock').
+ * ===================================================================== */
+
+function sm_addon_stock_defaults() {
+	return array(
+		'stol'    => 1412,
+		'barstol' => 40,
+		'bord180' => 143,
+		'bord120' => 106,
+		'rullbox' => 11,
+		'barbord' => 49,
+		'strumpa' => 47,
+		'el16'    => 17,
+		// matta, belysning, grenkontakt, fika_fm, lunch, fika_em = obegränsat (ej satt)
+	);
+}
+
+/**
+ * Lagerantal för ett tillbehör.
+ *
+ * @return int|null  Antal i lager, eller null för obegränsat.
+ */
+function sm_get_addon_stock( $id ) {
+	$saved = get_option( 'sm_addon_stock', array() );
+	if ( is_array( $saved ) && array_key_exists( $id, $saved ) ) {
+		$v = $saved[ $id ];
+		return ( $v === '' || $v === null ) ? null : max( 0, (int) $v );
+	}
+	$def = sm_addon_stock_defaults();
+	return array_key_exists( $id, $def ) ? max( 0, (int) $def[ $id ] ) : null;
+}
+
+/**
+ * Summa bokat antal per tillbehör-id över alla ej avbokade anmälningar.
+ *
+ * @param int $exclude_post_id  Hoppa över denna post (t.ex. vid redigering).
+ * @return array<string,int>
+ */
+function sm_addon_booked_counts( $exclude_post_id = 0 ) {
+	$counts = array();
+	$query  = new WP_Query( array(
+		'post_type'      => 'sm_registration',
+		'post_status'    => array( 'publish', 'draft', 'pending' ),
+		'posts_per_page' => -1,
+		'fields'         => 'ids',
+		'meta_query'     => array(
+			array( 'key' => '_sm_status', 'value' => 'cancelled', 'compare' => '!=' ),
+		),
+	) );
+	foreach ( $query->posts as $post_id ) {
+		if ( $post_id === (int) $exclude_post_id ) {
+			continue;
+		}
+		$addons = get_post_meta( $post_id, '_sm_addons', true );
+		if ( is_array( $addons ) ) {
+			foreach ( $addons as $id => $qty ) {
+				$counts[ $id ] = ( $counts[ $id ] ?? 0 ) + (int) $qty;
+			}
+		}
+	}
+	return $counts;
+}
+
+/**
+ * Kvarvarande antal av ett tillbehör.
+ *
+ * @return int|null  Antal kvar, eller null för obegränsat.
+ */
+function sm_addon_available( $id, $exclude_post_id = 0 ) {
+	$stock = sm_get_addon_stock( $id );
+	if ( $stock === null ) {
+		return null;
+	}
+	$booked = sm_addon_booked_counts( $exclude_post_id );
+	return max( 0, $stock - (int) ( $booked[ $id ] ?? 0 ) );
+}
+
 /**
  * Hämtar ikon-URL för ett tillval (eller en specifik variant).
  * Sparade via admin-sidan "Tillval-ikoner".
