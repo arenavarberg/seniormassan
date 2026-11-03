@@ -3,8 +3,9 @@
  * Admin-sida: Lager (varulager) per tillbehör.
  *
  * Under Anmälningar → Lager. Visar lager, hur mycket som redan är bokat,
- * och hur mycket som är kvar — per tillbehör. Lagret sparas i option
- * 'sm_addon_stock' (id => heltal, eller '' för obegränsat).
+ * och hur mycket som är kvar — per produkt (och per färg för tillbehör som
+ * har lager per variant, t.ex. bordsstrumpa). Lagret sparas i option
+ * 'sm_addon_stock' (nyckel => heltal, eller '' för obegränsat).
  *
  * Montermattan (skalar per m²) har inget styckantal och listas inte här.
  */
@@ -25,24 +26,50 @@ function sm_stock_menu() {
 }
 add_action( 'admin_menu', 'sm_stock_menu' );
 
+/**
+ * Lagerrader att visa/spara: en per produkt, eller en per variant.
+ *
+ * @return array<int,array{key:string,label:string,price:int}>
+ */
+function sm_stock_rows() {
+	$rows = array();
+	foreach ( sm_addons() as $a ) {
+		if ( ! empty( $a['scales_with_booths'] ) ) {
+			continue; // montermatta (per m²) – inget styckantal
+		}
+		if ( sm_addon_is_per_variant( $a['id'] ) && ! empty( $a['variants'] ) ) {
+			foreach ( $a['variants'] as $v ) {
+				$rows[] = array(
+					'key'   => sm_addon_stock_key( $a['id'], $v ),
+					'label' => $a['name'] . ' (' . $v . ')',
+					'price' => (int) $a['price'],
+				);
+			}
+		} else {
+			$rows[] = array(
+				'key'   => $a['id'],
+				'label' => $a['name'],
+				'price' => (int) $a['price'],
+			);
+		}
+	}
+	return $rows;
+}
+
 function sm_stock_page() {
 	if ( ! current_user_can( 'manage_options' ) ) {
 		return;
 	}
 
-	// Bara räknebara tillbehör (ej montermatta som skalar per m²).
-	$countable = array_filter( sm_addons(), function ( $a ) {
-		return empty( $a['scales_with_booths'] );
-	} );
+	$rows = sm_stock_rows();
 
 	$saved_notice = false;
 	if ( isset( $_POST['sm_stock_save'] ) && check_admin_referer( 'sm_stock' ) ) {
 		$incoming = wp_unslash( $_POST['sm_stock'] ?? array() );
 		$stock    = array();
-		foreach ( $countable as $a ) {
-			$raw = isset( $incoming[ $a['id'] ] ) ? trim( (string) $incoming[ $a['id'] ] ) : '';
-			// Tom = obegränsat; annars heltal ≥ 0.
-			$stock[ $a['id'] ] = ( $raw === '' ) ? '' : max( 0, (int) $raw );
+		foreach ( $rows as $r ) {
+			$raw = isset( $incoming[ $r['key'] ] ) ? trim( (string) $incoming[ $r['key'] ] ) : '';
+			$stock[ $r['key'] ] = ( $raw === '' ) ? '' : max( 0, (int) $raw );
 		}
 		update_option( 'sm_addon_stock', $stock );
 		$saved_notice = true;
@@ -60,8 +87,8 @@ function sm_stock_page() {
 		<p style="max-width:760px;">
 			Ange hur många ni har av varje tillbehör. <strong>Kvar</strong> räknas automatiskt som
 			lager minus det som redan är bokat (ej avbokade anmälningar). Lämna fältet <strong>tomt</strong>
-			för obegränsat (ingen gräns). I anmälningsformuläret visas "X kvar" och antalet går inte att
-			boka högre än kvar-saldot.
+			för obegränsat. I anmälningsformuläret syns ingen siffra — men antalet går inte att boka
+			högre än kvar-saldot, och "Fåtal kvar" visas när det är under 5 kvar.
 		</p>
 
 		<form method="post">
@@ -76,18 +103,18 @@ function sm_stock_page() {
 					</tr>
 				</thead>
 				<tbody>
-					<?php foreach ( $countable as $a ) :
-						$stock = sm_get_addon_stock( $a['id'] ); // int|null
-						$bk    = (int) ( $booked[ $a['id'] ] ?? 0 );
+					<?php foreach ( $rows as $r ) :
+						$stock = sm_get_addon_stock_by_key( $r['key'] ); // int|null
+						$bk    = (int) ( $booked[ $r['key'] ] ?? 0 );
 						$left  = ( $stock === null ) ? null : max( 0, $stock - $bk );
 						?>
 						<tr>
-							<td><strong><?php echo esc_html( $a['name'] ); ?></strong>
-								<span style="color:#646970;">(<?php echo esc_html( $a['price'] ); ?> kr/st)</span>
+							<td><strong><?php echo esc_html( $r['label'] ); ?></strong>
+								<span style="color:#646970;">(<?php echo (int) $r['price']; ?> kr/st)</span>
 							</td>
 							<td>
 								<input type="number" min="0" step="1"
-									name="sm_stock[<?php echo esc_attr( $a['id'] ); ?>]"
+									name="sm_stock[<?php echo esc_attr( $r['key'] ); ?>]"
 									value="<?php echo $stock === null ? '' : (int) $stock; ?>"
 									placeholder="obegränsat"
 									style="width:110px;">

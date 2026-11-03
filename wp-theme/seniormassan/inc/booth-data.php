@@ -331,7 +331,7 @@ function sm_addons_raw() {
 		array( 'id' => 'bord120',   'name' => 'Bord 120×50 cm',             'price' => 110, 'cat' => 'Möbler' ),
 		array( 'id' => 'rullbox',   'name' => 'Rullbox',                    'price' => 657, 'cat' => 'Möbler' ),
 		array( 'id' => 'barbord',   'name' => 'Barbord',                    'price' => 130, 'cat' => 'Möbler' ),
-		array( 'id' => 'strumpa',   'name' => 'Bordsstrumpa till barbord',  'price' => 100, 'cat' => 'Möbler', 'variants' => array( 'Vit', 'Svart' ), 'requires' => 'barbord' ),
+		array( 'id' => 'strumpa',   'name' => 'Bordsstrumpa till barbord',  'price' => 100, 'cat' => 'Möbler', 'variants' => array( 'Vit', 'Svart' ), 'requires' => 'barbord', 'stock_per_variant' => true ),
 		array( 'id' => 'belysning', 'name' => 'Belysning monter',           'price' => 110, 'cat' => 'El & belysning' ),
 		array( 'id' => 'el16',      'name' => 'Anslutning 16 amp 3-fas',    'price' => 463, 'cat' => 'El & belysning' ),
 		array( 'id' => 'grenkontakt','name' => 'Grenkontakt',                'price' => 110, 'cat' => 'El & belysning' ),
@@ -372,35 +372,64 @@ function sm_addon( $id ) {
 
 function sm_addon_stock_defaults() {
 	return array(
-		'stol'    => 1412,
-		'barstol' => 40,
-		'bord180' => 143,
-		'bord120' => 106,
-		'rullbox' => 11,
-		'barbord' => 49,
-		'strumpa' => 47,
-		'el16'    => 17,
+		'stol'          => 1412,
+		'barstol'       => 40,
+		'bord180'       => 143,
+		'bord120'       => 106,
+		'rullbox'       => 11,
+		'barbord'       => 49,
+		'strumpa|Vit'   => 15,
+		'strumpa|Svart' => 47,
+		'el16'          => 17,
 		// matta, belysning, grenkontakt, fika_fm, lunch, fika_em = obegränsat (ej satt)
 	);
 }
 
 /**
- * Lagerantal för ett tillbehör.
- *
- * @return int|null  Antal i lager, eller null för obegränsat.
+ * Har tillbehöret lager per variant (färg) i stället för ett gemensamt?
  */
-function sm_get_addon_stock( $id ) {
-	$saved = get_option( 'sm_addon_stock', array() );
-	if ( is_array( $saved ) && array_key_exists( $id, $saved ) ) {
-		$v = $saved[ $id ];
-		return ( $v === '' || $v === null ) ? null : max( 0, (int) $v );
-	}
-	$def = sm_addon_stock_defaults();
-	return array_key_exists( $id, $def ) ? max( 0, (int) $def[ $id ] ) : null;
+function sm_addon_is_per_variant( $id ) {
+	$a = sm_addon( $id );
+	return $a && ! empty( $a['stock_per_variant'] );
 }
 
 /**
- * Summa bokat antal per tillbehör-id över alla ej avbokade anmälningar.
+ * Lager-/boknings-nyckel: "id" normalt, "id|variant" för per-variant-tillbehör.
+ */
+function sm_addon_stock_key( $id, $variant = '' ) {
+	if ( $variant !== '' && sm_addon_is_per_variant( $id ) ) {
+		return $id . '|' . $variant;
+	}
+	return $id;
+}
+
+/**
+ * Lagerantal för en lager-nyckel. null = obegränsat.
+ *
+ * @return int|null
+ */
+function sm_get_addon_stock_by_key( $key ) {
+	$saved = get_option( 'sm_addon_stock', array() );
+	if ( is_array( $saved ) && array_key_exists( $key, $saved ) ) {
+		$v = $saved[ $key ];
+		return ( $v === '' || $v === null ) ? null : max( 0, (int) $v );
+	}
+	$def = sm_addon_stock_defaults();
+	return array_key_exists( $key, $def ) ? max( 0, (int) $def[ $key ] ) : null;
+}
+
+/**
+ * Lagerantal för (id, variant). null = obegränsat.
+ *
+ * @return int|null
+ */
+function sm_get_addon_stock( $id, $variant = '' ) {
+	return sm_get_addon_stock_by_key( sm_addon_stock_key( $id, $variant ) );
+}
+
+/**
+ * Summa bokat antal per lager-nyckel över alla ej avbokade anmälningar.
+ * Per-variant-tillbehör räknas per variant (nyckel "id|variant").
  *
  * @param int $exclude_post_id  Hoppa över denna post (t.ex. vid redigering).
  * @return array<string,int>
@@ -420,10 +449,13 @@ function sm_addon_booked_counts( $exclude_post_id = 0 ) {
 		if ( $post_id === (int) $exclude_post_id ) {
 			continue;
 		}
-		$addons = get_post_meta( $post_id, '_sm_addons', true );
+		$addons   = get_post_meta( $post_id, '_sm_addons', true );
+		$variants = get_post_meta( $post_id, '_sm_addon_variants', true );
 		if ( is_array( $addons ) ) {
 			foreach ( $addons as $id => $qty ) {
-				$counts[ $id ] = ( $counts[ $id ] ?? 0 ) + (int) $qty;
+				$variant = ( is_array( $variants ) && isset( $variants[ $id ] ) ) ? $variants[ $id ] : '';
+				$key     = sm_addon_stock_key( $id, $variant );
+				$counts[ $key ] = ( $counts[ $key ] ?? 0 ) + (int) $qty;
 			}
 		}
 	}
@@ -431,17 +463,18 @@ function sm_addon_booked_counts( $exclude_post_id = 0 ) {
 }
 
 /**
- * Kvarvarande antal av ett tillbehör.
+ * Kvarvarande antal av (id, variant). null = obegränsat.
  *
- * @return int|null  Antal kvar, eller null för obegränsat.
+ * @return int|null
  */
-function sm_addon_available( $id, $exclude_post_id = 0 ) {
-	$stock = sm_get_addon_stock( $id );
+function sm_addon_available( $id, $variant = '', $exclude_post_id = 0 ) {
+	$key   = sm_addon_stock_key( $id, $variant );
+	$stock = sm_get_addon_stock_by_key( $key );
 	if ( $stock === null ) {
 		return null;
 	}
 	$booked = sm_addon_booked_counts( $exclude_post_id );
-	return max( 0, $stock - (int) ( $booked[ $id ] ?? 0 ) );
+	return max( 0, $stock - (int) ( $booked[ $key ] ?? 0 ) );
 }
 
 /**

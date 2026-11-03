@@ -61,12 +61,14 @@ function sm_handle_registration() {
 			$qty = $variant ? sm_booths_total_sqm( $booths ) : 0;
 		} else {
 			$qty = isset( $addon_input[ $a['id'] ] ) ? max( 0, (int) $addon_input[ $a['id'] ] ) : 0;
-			$stock = sm_get_addon_stock( $a['id'] );
+			$key   = sm_addon_stock_key( $a['id'], $variant );
+			$stock = sm_get_addon_stock_by_key( $key );
 			if ( $stock !== null ) {
-				$avail = max( 0, $stock - (int) ( $addon_booked[ $a['id'] ] ?? 0 ) );
+				$avail = max( 0, $stock - (int) ( $addon_booked[ $key ] ?? 0 ) );
 				if ( $qty > $avail ) {
-					$errors[] = sprintf( 'Tillbehör "%s": endast %d kvar i lager.', $a['name'], $avail );
-					$qty = $avail;
+					$label    = $a['name'] . ( $variant ? ' (' . $variant . ')' : '' );
+					$errors[] = sprintf( 'Tillbehör "%s": endast %d kvar i lager.', $label, $avail );
+					$qty      = $avail;
 				}
 			}
 		}

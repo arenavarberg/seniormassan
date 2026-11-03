@@ -107,15 +107,25 @@ foreach ( sm_booths() as $b ) {
 }
 $addon_booked = sm_addon_booked_counts( $self_id );
 foreach ( sm_addons() as $a ) {
-	$stock_a   = sm_get_addon_stock( $a['id'] );
-	$avail_a   = ( $stock_a === null ) ? null : max( 0, $stock_a - (int) ( $addon_booked[ $a['id'] ] ?? 0 ) );
-	$prices_json['addons'][ $a['id'] ] = array(
-		'name'              => $a['name'],
-		'price'             => $a['price'],
-		'variants'          => $a['variants'] ?? array(),
+	$entry = array(
+		'name'               => $a['name'],
+		'price'              => $a['price'],
+		'variants'           => $a['variants'] ?? array(),
 		'scales_with_booths' => ! empty( $a['scales_with_booths'] ),
-		'available'         => $avail_a, // null = obegränsat
+		'perVariant'         => sm_addon_is_per_variant( $a['id'] ),
 	);
+	if ( $entry['perVariant'] ) {
+		$entry['availByVariant'] = array();
+		foreach ( (array) ( $a['variants'] ?? array() ) as $v ) {
+			$key = sm_addon_stock_key( $a['id'], $v );
+			$stk = sm_get_addon_stock_by_key( $key );
+			$entry['availByVariant'][ $v ] = ( $stk === null ) ? null : max( 0, $stk - (int) ( $addon_booked[ $key ] ?? 0 ) );
+		}
+	} else {
+		$stk = sm_get_addon_stock_by_key( $a['id'] );
+		$entry['available'] = ( $stk === null ) ? null : max( 0, $stk - (int) ( $addon_booked[ $a['id'] ] ?? 0 ) );
+	}
+	$prices_json['addons'][ $a['id'] ] = $entry;
 }
 
 $addons_by_cat = array();
@@ -466,13 +476,7 @@ $saved_forening   = ! empty( $input['sm_is_forening'] );
 										<div style="flex: 1; min-width: 0;">
 											<div style="font-weight: 700;"><?php echo esc_html( $a['name'] ); ?></div>
 											<div class="sm-addon-price" data-base="<?php echo esc_attr( $a['price'] ); ?>" data-label="<?php echo esc_attr( $price_label ); ?>" style="font-size: 12px; color: var(--sm-ink-soft);"><?php echo esc_html( $a['price'] ); ?> <?php echo esc_html( $price_label ); ?></div>
-											<?php
-											$st_a    = sm_get_addon_stock( $a['id'] );
-											$avail_a = ( $st_a === null ) ? null : max( 0, $st_a - (int) ( $addon_booked[ $a['id'] ] ?? 0 ) );
-											?>
-											<?php if ( $avail_a !== null ) : ?>
-												<div class="sm-addon-stock" data-addon-stock="<?php echo esc_attr( $a['id'] ); ?>" style="font-size: 12px; font-weight: 700; margin-top: 2px; color: <?php echo $avail_a <= 0 ? '#c0392b' : 'var(--sm-success)'; ?>;"><?php echo $avail_a <= 0 ? 'Slut i lager' : ( (int) $avail_a . ' kvar i lager' ); ?></div>
-											<?php endif; ?>
+											<div class="sm-addon-note" data-addon-note="<?php echo esc_attr( $a['id'] ); ?>" style="font-size: 12px; font-weight: 700; margin-top: 2px; display: none;"></div>
 
 											<?php if ( $has_variants ) : ?>
 												<div class="sm-variant-grid" data-variant-for="<?php echo esc_attr( $a['id'] ); ?>">
@@ -507,7 +511,7 @@ $saved_forening   = ! empty( $input['sm_is_forening'] );
 										<?php if ( ! $scales ) : ?>
 											<div style="display: flex; align-items: center; gap: 4px; flex-shrink: 0;">
 												<button type="button" class="button sm-qty-btn" data-action="dec" aria-label="Minska" style="width: 30px; height: 30px; border: 1px solid var(--sm-line); background: #fff; border-radius: 4px; cursor: pointer; font-size: 16px;">−</button>
-												<input type="number" name="sm_addons[<?php echo esc_attr( $a['id'] ); ?>]" min="0" max="<?php echo $avail_a === null ? 20 : (int) $avail_a; ?>" value="<?php echo (int) $saved_qty; ?>" data-sm-addon="<?php echo esc_attr( $a['id'] ); ?>" class="sm-addon-input" style="width: 48px; padding: 4px; border: 1px solid var(--sm-line); border-radius: 4px; font-size: 14px; text-align: center;">
+												<input type="number" name="sm_addons[<?php echo esc_attr( $a['id'] ); ?>]" min="0" max="99" value="<?php echo (int) $saved_qty; ?>" data-sm-addon="<?php echo esc_attr( $a['id'] ); ?>" class="sm-addon-input" style="width: 48px; padding: 4px; border: 1px solid var(--sm-line); border-radius: 4px; font-size: 14px; text-align: center;">
 												<button type="button" class="button sm-qty-btn" data-action="inc" aria-label="Öka" style="width: 30px; height: 30px; border: 1px solid var(--sm-line); background: #fff; border-radius: 4px; cursor: pointer; font-size: 16px;">+</button>
 											</div>
 										<?php else : ?>
@@ -746,6 +750,20 @@ $saved_forening   = ! empty( $input['sm_is_forening'] );
 		var tillvalMoms = $('sm-tillval-moms');
 		if (tillvalMoms) tillvalMoms.textContent = s.forening ? 'inkl. moms' : 'exkl. moms';
 
+		// Lager: visa "Fåtal kvar"/"Slutsålt" (annars inget) + klampa antal till saldo
+		document.querySelectorAll('[data-addon-note]').forEach(function (el) {
+			var id = el.getAttribute('data-addon-note');
+			var avail = addonAvailable(id);
+			if (avail === null || avail === undefined) { el.style.display = 'none'; el.textContent = ''; return; }
+			if (avail <= 0) { el.textContent = 'Slutsålt'; el.style.color = '#c0392b'; el.style.display = 'block'; }
+			else if (avail < 5) { el.textContent = 'Fåtal kvar'; el.style.color = '#b26a00'; el.style.display = 'block'; }
+			else { el.style.display = 'none'; el.textContent = ''; }
+		});
+		document.querySelectorAll('.sm-addon-input:not(.sm-addon-input-auto)').forEach(function (inp) {
+			var max = addonMax(inp.dataset.smAddon);
+			if ((parseInt(inp.value, 10) || 0) > max) inp.value = max;
+		});
+
 		var canProceed = canNext(step, s);
 		// Både Nästa och Skicka är alltid klickbara; klick-handlern visar
 		// tydligt vilka fält som saknas (rödmarkering + meddelande).
@@ -971,11 +989,32 @@ $saved_forening   = ! empty( $input['sm_is_forening'] );
 		render();
 	});
 
-	// Max antal för ett tillbehör (lagersaldo; obegränsat → 20)
-	function addonMax(id) {
+	function selectedVariant(id) {
+		var el = document.querySelector('.sm-variant-value[name="sm_addon_variants[' + id + ']"]');
+		return el ? el.value : '';
+	}
+	// Kvarvarande antal för ett tillbehör (hänsyn till vald variant). null = obegränsat.
+	function addonAvailable(id) {
 		var a = data.addons[id];
-		if (a && a.available !== null && a.available !== undefined) return a.available;
-		return 20;
+		if (!a) return null;
+		if (a.perVariant) {
+			var v = selectedVariant(id);
+			if (a.availByVariant) {
+				if (v && a.availByVariant[v] !== undefined) return a.availByVariant[v];
+				var vals = [];
+				Object.keys(a.availByVariant).forEach(function (k) {
+					if (a.availByVariant[k] !== null && a.availByVariant[k] !== undefined) vals.push(a.availByVariant[k]);
+				});
+				return vals.length ? Math.max.apply(null, vals) : null;
+			}
+			return null;
+		}
+		return (a.available === undefined) ? null : a.available;
+	}
+	// Max antal (lagersaldo; obegränsat → 99)
+	function addonMax(id) {
+		var a = addonAvailable(id);
+		return (a === null || a === undefined) ? 99 : a;
 	}
 
 	// Quantity +/- knappar
