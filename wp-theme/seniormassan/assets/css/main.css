@@ -590,3 +590,11 @@ body.sm-menu-open { overflow: hidden; }
 @media (min-width: 761px) {
   .sm-mobile-drawer, .sm-mobile-overlay, .sm-mobile-menu-toggle { display: none !important; }
 }
+
+/* Biljettknapp: i headern på desktop, flytande knapp (FAB) på mobil */
+@media (max-width: 760px) {
+  .sm-header-ticket { display: none !important; }
+}
+@media (min-width: 761px) {
+  .sm-ticket-fab { display: none !important; }
+}

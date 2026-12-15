@@ -59,6 +59,13 @@
 			?>
 		</nav>
 
+		<?php $sm_ticket_url = sm_ticket_url(); ?>
+		<?php if ( $sm_ticket_url ) : ?>
+			<a href="<?php echo esc_url( $sm_ticket_url ); ?>" class="sm-btn sm-btn--small sm-header-ticket" target="_blank" rel="noopener">
+				<?php echo esc_html( sm_ticket_label() ); ?>
+			</a>
+		<?php endif; ?>
+
 		<a href="<?php echo esc_url( home_url( '/anmalan/' ) ); ?>" class="sm-btn sm-btn--accent sm-btn--small sm-header-cta">
 			Boka monter →
 		</a>
