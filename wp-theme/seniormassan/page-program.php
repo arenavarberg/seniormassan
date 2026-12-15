@@ -37,6 +37,20 @@ if ( sm_has_program_items() ) {
 
 $total_count = count( $stora_scen ) + count( $utstallarscenen );
 
+// Hero-bild (valfri): visas överst, med en vågig övergång ner i den färgade heron.
+$program_hero_image = sm_image_url( 'sm_program_hero_image', '' );
+if ( $program_hero_image ) :
+	?>
+	<section style="position: relative; background-image: url('<?php echo esc_url( $program_hero_image ); ?>'); background-size: cover; background-position: center; min-height: clamp(260px, 40vw, 480px);">
+		<div style="position: absolute; left: 0; right: 0; bottom: -1px; line-height: 0;">
+			<svg viewBox="0 0 1440 120" preserveAspectRatio="none" aria-hidden="true" style="display: block; width: 100%; height: clamp(48px, 6vw, 80px);">
+				<path d="M0,40 C240,90 480,10 720,60 C960,100 1200,30 1440,70 L1440,121 L0,121 Z" fill="#094249"></path>
+			</svg>
+		</div>
+	</section>
+	<?php
+endif;
+
 get_template_part( 'template-parts/page-hero', null, array(
 	'eyebrow' => 'Program',
 	'title'   => sprintf( 'En dag, två scener, %d programpunkter.', $total_count ),

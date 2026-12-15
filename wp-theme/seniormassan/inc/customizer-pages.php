@@ -172,6 +172,7 @@ function sm_register_page_customizer( $wp_customize ) {
 		'title'    => 'Sidan: Program',
 		'priority' => 50,
 	) );
+	$add_image( 'sm_page_program', 'sm_program_hero_image', 'Hero-bild (överst)', 'Visas som en stor bild högst upp på Program-sidan, ovanför den färgade rubriken, med en vågig övergång. Lämna tom för att visa sidan som idag. Bred liggande bild rekommenderas (t.ex. 2000 px).' );
 	$add_text( 'sm_page_program', 'sm_program_hero_body', 'Hero — undertext', 'Allt ingår i entrén — kom och gå som du vill.', 'textarea' );
 	$add_text( 'sm_page_program', 'sm_program_intro',     'Datum-text under rubriken', 'Programmet uppdateras löpande inför mässan. Med reservation för ändringar.', 'textarea' );
 	$add_text( 'sm_page_program', 'sm_program_stages_eyebrow', 'Scen-intro — etikett', 'Två scener' );
