@@ -7,7 +7,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'SM_THEME_VERSION', '0.15.21' );
+define( 'SM_THEME_VERSION', '0.15.22' );
 
 require_once get_theme_file_path( 'inc/customizer.php' );
 require_once get_theme_file_path( 'inc/customizer-pages.php' );
@@ -18,6 +18,7 @@ require_once get_theme_file_path( 'inc/addon-admin.php' );
 require_once get_theme_file_path( 'inc/pricing-admin.php' );
 require_once get_theme_file_path( 'inc/stock-admin.php' );
 require_once get_theme_file_path( 'inc/recompute-admin.php' );
+require_once get_theme_file_path( 'inc/weekly-report.php' );
 require_once get_theme_file_path( 'inc/program-cpt.php' );
 require_once get_theme_file_path( 'inc/content-cpts.php' );
 require_once get_theme_file_path( 'inc/cookie-banner.php' );
